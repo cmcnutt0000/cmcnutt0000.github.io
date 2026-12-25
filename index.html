@@ -263,11 +263,12 @@ a { color: inherit; }
   .about { gap: 10px; font-size: 16px; line-height: 1.45; }
 }
 /* Not enough width for the intro and three project names on one row: the intro takes two lines, then the names drop out */
-@media (max-width: 1380px) { .intro { max-width: 34ch; font-size: 14px; } }
+@media (max-width: 1380px) { .intro { max-width: 34ch; font-size: 14px; } .name { margin-bottom: 5px; } }
 @media (max-width: 1120px) { .projects { display: none; } }
 @media (max-width: 860px) {
   .bar { position: static; height: auto; grid-template-columns: 1fr; grid-template-rows: none; row-gap: 12px; padding: 20px var(--pad); }
   .bar > * { grid-column: 1; grid-row: auto; }
+  .name { margin-bottom: 0; }
   .intro { max-width: none; margin-top: -6px; font-size: 16px; line-height: 1.4; }
   .groups { justify-content: flex-start; margin: 0 0 0 -8px; }
   .main { padding-top: 0; display: grid; gap: 56px; padding-bottom: 56px; }
@@ -554,7 +555,21 @@ a { color: inherit; }
   const links = new Map([...document.querySelectorAll('.bar nav a')].map(a => [a.hash.slice(1), a]));
   const lists = [...document.querySelectorAll('.projects ul')];
   links.forEach(a => { a.dataset.label = a.textContent; });
-  const me = document.querySelector('.me');
+  const me = document.querySelector('.me'), portrait = me.querySelector('.portrait');
+  // The portrait dithers in with the scroll, like the Palisade screens: a 4×4 tile laid over it as a mask, with more of its
+  // dots open at each of 16 steps
+  const STEPS = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  const tiles = Array.from({ length: 16 }, (_, n) => {
+    const open = STEPS.map((v, i) => (v < n ? `M${i % 4} ${i >> 2}h1v1h-1z` : '')).join('');
+    return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 4 4" shape-rendering="crispEdges"><path d="${open}"/></svg>`)}")`;
+  });
+  let step = -1;
+  function dither(k) {
+    const n = Math.round(k * 16);
+    if (n === step) return;
+    step = n;
+    portrait.style.maskImage = portrait.style.webkitMaskImage = n < 16 ? tiles[n] : 'none';
+  }
   let shown = null;
   const groupOf = { hrp: 'education', polaris: 'education', tclc: 'education', palisade: 'games' };
 
@@ -685,6 +700,10 @@ a { color: inherit; }
     });
     if (!current && document.getElementById('contact').getBoundingClientRect().top < vh) current = 'contact';
     // On wide screens About me and Contact share the last screen; the bar marks Contact only for someone who asked for it
+    // It is all there by the time the last screen settles, or once the page can scroll no further
+    const top = (flat ? portrait : me).getBoundingClientRect().top;
+    const landed = scrollY + vh >= document.documentElement.scrollHeight - 2;
+    dither(reduce || landed ? 1 : smooth(vh * 0.8, flat ? vh * 0.45 : vh * 0.12 + 92, top));
     if (!flat && me.getBoundingClientRect().top <= vh * 0.5) current = location.hash === '#contact' ? 'contact' : 'about';
     if (!flat) {
       const into = parseFloat(getComputedStyle(reel.firstElementChild).top) - reel.getBoundingClientRect().top;
@@ -1552,8 +1571,8 @@ function palisade() {
     ...s,
     extent: [-2.6, 2.6, 0.2, 2.8, -0.6, 0.6],
     update(t, built, phase) {
-      // Scrolling brings in the Ambassador's screen, then the Operator's, then the signal between them
-      const seen = [1, smooth(0.22, 0.28, phase), smooth(0.46, 0.52, phase)];
+      // Both screens come on as the project arrives; scrolling on sends the signal between them, as the Operator's line comes in
+      const linked = smooth(0.22, 0.34, phase);
       // The footage moves only as you scroll, and plays backward going back up (every frame is a keyframe, so seeking is quick)
       screens.forEach(({ video }) => {
         const d = video.duration;
@@ -1563,15 +1582,15 @@ function palisade() {
       });
       groundObj.material.opacity = 0.5 * smooth(0.1, 0.6, built);
       screens.forEach(({ picture, material, frame, backing }, i) => {
-        reveal(frame, Math.min((built - 0.15 - i * 0.1) / 0.4, seen[i]));
-        const on = smooth(0.4 + i * 0.1, 0.95, built) * seen[i];
+        reveal(frame, (built - 0.15 - i * 0.1) / 0.4);
+        const on = smooth(0.4 + i * 0.1, 0.95, built);
         // Until the footage has a frame to show, the screen stays blank paper rather than solid black
         material.uniforms.built.value = picture ? on : 0;
         backing.visible = on > 0.5;
       });
-      reveal(signalObj, Math.min((built - 0.75) / 0.25, seen[2]));
+      reveal(signalObj, Math.min((built - 0.75) / 0.25, linked));
       setPositions(pulse, bez((Math.sin(t * 1.2) + 1) / 2));
-      pulse.material.opacity = 0.9 * smooth(0.85, 1, built) * seen[2];
+      pulse.material.opacity = 0.9 * smooth(0.85, 1, built) * linked;
       s.root.rotation.y = 0.1 * Math.sin(t * 0.15);
     },
   };
